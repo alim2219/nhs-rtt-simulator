@@ -130,16 +130,16 @@ def weekly_to_monthly(weekly: Array, profile: pd.Series, timeline: Timeline) -> 
     totals = w.sum(axis=1, keepdims=True)
     share = np.where(totals > 0, w / np.where(totals > 0, totals, 1.0), 1.0 / 7.0)
     daily = (w2[:, :, None] * share[None, :, :]).reshape(w2.shape[0], -1)
-    frame = pd.DataFrame(daily.T, index=days)
-    out = frame.groupby(days.to_period("M")).sum()
-    full = [
-        p
-        for p in out.index
-        if p.start_time > timeline.origin and p.end_time.normalize() <= days[-1]
-    ]
-    out = out.loc[full]
-    out.index = pd.DatetimeIndex([p.end_time.normalize() for p in out.index])
-    return out
+    # Sum days into calendar months with plain numpy (pandas groupby is slow here).
+    code = (days.year * 12 + days.month - 1).to_numpy()
+    months, inverse = np.unique(code, return_inverse=True)
+    sums = np.zeros((w2.shape[0], len(months)))
+    for b in range(w2.shape[0]):
+        sums[b] = np.bincount(inverse, weights=daily[b], minlength=len(months))
+    starts = pd.to_datetime({"year": months // 12, "month": months % 12 + 1, "day": 1})
+    ends = pd.DatetimeIndex(starts + pd.offsets.MonthEnd(0))
+    full = (pd.DatetimeIndex(starts) > timeline.origin) & (ends <= days[-1])
+    return pd.DataFrame(sums[:, full].T, index=ends[full])
 
 
 def month_end_stocks(
@@ -169,11 +169,11 @@ def month_end_stocks(
     if weights is None:
         frac = rem / 7.0
     else:
-        frac = np.empty(len(ends))
-        for i, (tick, r) in enumerate(zip(lo, rem, strict=True)):
-            start = timeline.origin + pd.Timedelta(days=7 * int(tick) + 1)
-            week = weights.reindex(pd.date_range(start, periods=7, freq="D")).to_numpy()
-            frac[i] = week[:r].sum() / week.sum() if r else 0.0
+        # Day i of the timeline is the (i % 7 + 1)th day after tick i // 7.
+        w = weights.reindex(timeline.days).to_numpy(dtype=float).reshape(timeline.n_weeks, 7)
+        cum = np.concatenate([np.zeros((timeline.n_weeks, 1)), np.cumsum(w, axis=1)], axis=1)
+        week_of = np.minimum(lo, timeline.n_weeks - 1)
+        frac = np.where(rem > 0, cum[week_of, rem] / cum[week_of, 7], 0.0)
     hi = np.minimum(lo + 1, stocks.shape[1] - 1)
     out = (1 - frac)[None, :, None] * stocks[:, lo, :] + frac[None, :, None] * stocks[:, hi, :]
     return ends, out

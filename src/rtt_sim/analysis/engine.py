@@ -146,6 +146,7 @@ def solve_intensities(
     targets: Array,
     iterations: int = 40,
     tol: float = 1e-9,
+    initial: Array | None = None,
 ) -> Array:
     """Solve for intensity multipliers so each targeted exit stream hits its target.
 
@@ -163,12 +164,17 @@ def solve_intensities(
         targets: ``(B, J)`` feasible weekly totals for each stream.
         iterations: Maximum Newton steps.
         tol: Relative tolerance on each stream's total.
+        initial: Optional starting multipliers (last week's answer converges faster).
 
     Returns:
         ``(B, J)`` non-negative multipliers.
     """
     weighted = np.einsum("bm,jm,m->bj", stock, curves, exposure)
     theta = np.where(weighted > 0, targets / np.maximum(weighted, _EPS), 0.0)
+    if initial is not None:
+        theta = np.where((initial > 0) & (targets > 0), initial, theta)
+    if curves.shape[0] == 2:
+        return _solve_two(stock, exposure, curves, mu, targets, theta, iterations, tol)
     eye = np.eye(curves.shape[0])
     for _ in range(iterations):
         a = theta[:, :, None] * curves[None, :, :]  # (B, J, M)
@@ -189,6 +195,54 @@ def solve_intensities(
         theta = np.where(step > 0.5 * theta, 0.5 * theta, theta - step)
         theta = np.where(targets > 0, theta, 0.0)
     return theta
+
+
+def _solve_two(
+    stock: Array,
+    exposure: Array,
+    curves: Array,
+    mu: Array,
+    targets: Array,
+    theta: Array,
+    iterations: int,
+    tol: float,
+) -> Array:
+    """The same Newton iteration written out for two streams (every projection).
+
+    Plain elementwise arithmetic and a closed-form 2x2 solve, which is several
+    times cheaper than the general einsum path on a small server.
+    """
+    s_a, s_n = curves
+    th_a, th_n = theta[:, 0].copy(), theta[:, 1].copy()
+    cap_a, cap_n = targets[:, 0], targets[:, 1]
+    for _ in range(iterations):
+        a = th_a[:, None] * s_a
+        b = th_n[:, None] * s_n
+        s = a + b + mu + _EPS
+        e = np.exp(-s * exposure)
+        q = stock * (1.0 - e) / s
+        ra = (q * a).sum(axis=1) - cap_a
+        rn = (q * b).sum(axis=1) - cap_n
+        if np.all(np.abs(ra) <= tol * np.maximum(cap_a, 1.0)) and np.all(
+            np.abs(rn) <= tol * np.maximum(cap_n, 1.0)
+        ):
+            break
+        g = stock * e * exposure / s
+        h = q / s
+        d_aa = (g * s_a * a + q * s_a - h * a * s_a).sum(axis=1)
+        d_an = (g * s_n * a - h * a * s_n).sum(axis=1)
+        d_na = (g * s_a * b - h * b * s_a).sum(axis=1)
+        d_nn = (g * s_n * b + q * s_n - h * b * s_n).sum(axis=1)
+        det = d_aa * d_nn - d_an * d_na
+        safe = np.abs(det) > _EPS
+        step_a = np.where(safe, (d_nn * ra - d_an * rn) / np.where(safe, det, 1.0), 0.0)
+        step_n = np.where(safe, (d_aa * rn - d_na * ra) / np.where(safe, det, 1.0), 0.0)
+        # Damping: never step more than halfway to zero, so theta stays positive.
+        th_a = np.where(step_a > 0.5 * th_a, 0.5 * th_a, th_a - step_a)
+        th_n = np.where(step_n > 0.5 * th_n, 0.5 * th_n, th_n - step_n)
+        th_a = np.where(cap_a > 0, th_a, 0.0)
+        th_n = np.where(cap_n > 0, th_n, 0.0)
+    return np.stack([th_a, th_n], axis=1)
 
 
 def solve_thetas(
@@ -285,6 +339,7 @@ def simulate(
     out = np.empty((3, batch, weeks))
     shortfall = np.zeros((batch, weeks))
     by_band = np.empty((3, batch, weeks, k + 1)) if record_bands else None
+    theta_prev: Array | None = None
 
     for t in range(weeks):
         x = np.concatenate([r[:, t : t + 1], n], axis=1)
@@ -295,7 +350,8 @@ def simulate(
         targets = wanted * scale[:, None]
         shortfall[:, t] = demand - targets.sum(axis=1)
 
-        theta = solve_intensities(x, exposure, curves, mu, targets)
+        theta = solve_intensities(x, exposure, curves, mu, targets, initial=theta_prev)
+        theta_prev = theta
         a = theta[:, :, None] * curves[None, :, :]
         if cu is None:
             a = np.concatenate([a, np.broadcast_to(mu, (batch, 1, k + 1))], axis=1)
