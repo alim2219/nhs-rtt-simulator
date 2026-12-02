@@ -2,6 +2,10 @@
 
 An interactive simulator of the NHS England referral to treatment (RTT) waiting list. Pull the levers (referrals, capacity, productivity, the independent sector, strikes, winters and who gets treated first) and watch the list and the 18-week standard respond over the next 4½ years. It plays like a game, with levels, a par, a ghost of your last run and a win/lose verdict. Underneath is a model calibrated to every month of official data since October 2015 and tested against what actually happened.
 
+**Try it online: [nhs-rtt-simulator.onrender.com](https://nhs-rtt-simulator.onrender.com)**
+
+*The live app runs on Render's free plan, so the first visit after a quiet spell can take up to a minute while the server wakes up. After that it responds in a second or two.*
+
 Portfolio project. Not an official NHS England or government product.
 
 ## What it finds (data to September 2026)
@@ -72,7 +76,7 @@ uv run pytest
 uv run ruff check src tests
 ```
 
-For a production server: `gunicorn rtt_sim.app.main:server`.
+For a production server: `gunicorn rtt_sim.app.main:server`. The live site deploys from `render.yaml` on every push to `main`.
 
 ## Project layout
 
@@ -100,7 +104,7 @@ tests/        62 tests: flow conservation, a daily reference model, synthetic re
   - recovery of known parameters from synthetic data;
   - solver monotonicity;
   - data contracts against the published figures.
-- **Fast enough to play.** A 4½-year projection takes about 25 ms, and the solver about 1.5 s.
+- **Fast enough to play, even on a small server.** A 4½-year projection takes about 25 ms locally. The solver needs only six to ten projections. The answers for Levels 4 and 5 are worked out when the model is built, so they appear instantly.
 
 ## Limitations
 

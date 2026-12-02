@@ -110,7 +110,7 @@ $$R_m = \hat R_m (1+g_R)^{t}, \qquad C^k_m = \hat C^k_m\,(1+g^k)^t \left[\frac{(
 - **Strike days** come in rounds of up to five days, spread through each year.
 - **A severe winter** removes the calibrated shortfall every December to February.
 - **Priorities** blend the engine's curves.
-- **The solver** finds the smallest value of one lever that gives 92% in March 2029, by a vectorised grid search refined inside the bracket. It checks that the outcome rises with the lever.
+- **The solver** finds the smallest value of one lever that gives 92% in March 2029, by bracketing the target between the ends of the lever's range and closing in with the Illinois method (a safeguarded false position). That takes six to ten projections. It returns the low end of the final bracket that still reaches 92%, and it checks that every point it evaluated is consistent with the outcome rising with the lever.
 
 ---
 

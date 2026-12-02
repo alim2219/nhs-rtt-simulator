@@ -1,10 +1,12 @@
 """Find the smallest lever setting that reaches the 18-week target on time.
 
-The search evaluates a grid of candidates in one vectorised batch, finds where
-the 18-week share at the deadline first crosses the target, then refines inside
-that bracket with a second batch. It relies on the share at the deadline rising
-with the lever, which is checked on every grid (and property-tested for capacity).
-Pure functions, no I/O.
+The 18-week share at the deadline rises smoothly with each solvable lever
+(property-tested for capacity), so the search brackets the target between the
+two ends of the range and closes in with the Illinois method, a safeguarded
+form of false position. That takes about six to ten projections, which matters
+on a small server: a full grid search needed over sixty. The answer returned
+is the low end of the final bracket that still reaches the target, so it is
+never just short. Pure functions, no I/O.
 """
 
 from __future__ import annotations
@@ -43,14 +45,11 @@ class SolverResult:
     share_at_deadline: float  # at ``value``, or at the top of the range if unreachable
     best_value: float  # the value used for ``share_at_deadline``
     first_hit: pd.Timestamp | None
-    monotonic: bool
+    monotonic: bool  # every evaluated point was consistent with a rising share
 
 
-def _shares(
-    ctx: Context, base: Levers, lever: str, values: np.ndarray, deadline: pd.Timestamp
-) -> tuple[np.ndarray, list[Levers]]:
-    levers = [base.with_(**{lever: float(v)}) for v in values]
-    return share_at(project(ctx, levers), deadline), levers
+def _share(ctx: Context, base: Levers, lever: str, value: float, deadline: pd.Timestamp) -> float:
+    return float(share_at(project(ctx, [base.with_(**{lever: float(value)})]), deadline)[0])
 
 
 def solve(
@@ -61,7 +60,8 @@ def solve(
     deadline: pd.Timestamp,
     lo: float,
     hi: float,
-    grid: int = 33,
+    tol: float = 1e-4,
+    max_iter: int = 30,
 ) -> SolverResult:
     """Smallest value of ``lever`` in ``[lo, hi]`` reaching ``target`` at ``deadline``.
 
@@ -73,7 +73,8 @@ def solve(
         deadline: Month end by which it must be reached.
         lo: Bottom of the search range (model units, e.g. 0.01 = 1% a year).
         hi: Top of the search range.
-        grid: Candidates per batch.
+        tol: Width of the final bracket, in lever units (1e-4 = 0.01 points of growth).
+        max_iter: Safety limit on refinement steps.
 
     Returns:
         A :class:`SolverResult`.
@@ -83,19 +84,36 @@ def solve(
     """
     if lever not in SOLVABLE:
         raise ValueError(f"Cannot solve for {lever!r}; choose one of {SOLVABLE}")
-    values = np.linspace(lo, hi, grid)
-    shares, _ = _shares(ctx, base, lever, values, deadline)
-    monotonic = bool(np.all(np.diff(shares) >= -1e-6))
-    ok = np.nonzero(shares >= target)[0]
-    if len(ok) == 0:
-        best = values[-1]
-        return SolverResult(lever, None, False, float(shares[-1]), float(best), None, monotonic)
-    if ok[0] == 0:
-        value = values[0]
+    ends = project(ctx, [base.with_(**{lever: lo}), base.with_(**{lever: hi})])
+    f_lo, f_hi = (share_at(ends, deadline) - target).tolist()
+    seen = [(lo, f_lo), (hi, f_hi)]
+    if f_hi < 0:
+        return SolverResult(lever, None, False, f_hi + target, hi, None, f_hi >= f_lo)
+    if f_lo >= 0:
+        value = lo
     else:
-        fine = np.linspace(values[ok[0] - 1], values[ok[0]], grid)
-        fine_shares, _ = _shares(ctx, base, lever, fine, deadline)
-        value = fine[np.nonzero(fine_shares >= target)[0][0]]
+        a, fa, b, fb = lo, f_lo, hi, f_hi
+        side = 0
+        for _ in range(max_iter):
+            if b - a <= tol:
+                break
+            c = b - fb * (b - a) / (fb - fa)
+            c = min(max(c, a + 0.1 * tol), b - 0.1 * tol)
+            fc = _share(ctx, base, lever, c, deadline) - target
+            seen.append((c, fc))
+            if fc >= 0:
+                b, fb = c, fc
+                if side == 1:
+                    fa /= 2  # Illinois step: stop the stale end from stalling the search
+                side = 1
+            else:
+                a, fa = c, fc
+                if side == -1:
+                    fb /= 2
+                side = -1
+        value = b
+    pts = sorted(seen)
+    monotonic = bool(np.all(np.diff([f for _, f in pts]) >= -1e-6))
     final = project(ctx, [base.with_(**{lever: float(value)})])
     return SolverResult(
         lever=lever,

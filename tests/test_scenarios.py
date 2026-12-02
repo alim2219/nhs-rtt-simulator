@@ -86,9 +86,7 @@ def test_solver_finds_the_smallest_capacity_growth(ctx) -> None:
 
 
 def test_solver_reports_unreachable_targets(ctx) -> None:
-    result = solve(
-        ctx, ctx.status_quo(), "productivity_growth", TARGET_SHARE, DEADLINE, 0.0, 0.03, grid=9
-    )
+    result = solve(ctx, ctx.status_quo(), "productivity_growth", TARGET_SHARE, DEADLINE, 0.0, 0.03)
     assert not result.reachable and result.value is None
     assert result.share_at_deadline < TARGET_SHARE
 
