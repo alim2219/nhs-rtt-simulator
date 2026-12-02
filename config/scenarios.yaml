@@ -1,0 +1,31 @@
+# Preset scenarios ("levels"). Each sets some levers (display units); the rest stay at
+# their defaults. A preset with `solve` asks the target solver for the smallest value of
+# that lever that reaches the 18-week target on time.
+
+scenarios:
+  - key: status_quo
+    level: 1
+    title: Status quo
+    blurb: Recent trends continue. Is that enough?
+    levers: {}
+
+  - key: winter_crisis
+    level: 2
+    title: Winter crisis
+    blurb: A severe winter hits planned care every year.
+    levers:
+      severe_winter: true
+
+  - key: productivity_push
+    level: 3
+    title: Productivity push
+    blurb: Productivity grows 3% a year, a point above the national ambition. Illustrative.
+    levers:
+      productivity_growth: 3.0
+
+  - key: hit_the_target
+    level: 4
+    title: Hit the 18-week target
+    blurb: The smallest rise in capacity growth that reaches 92% by March 2029.
+    levers: {}
+    solve: capacity_growth

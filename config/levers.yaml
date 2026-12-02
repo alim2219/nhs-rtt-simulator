@@ -1,0 +1,73 @@
+# Levers shown in the app. Values are in display units (% a year, % change, days).
+# `default: status_quo` takes the calibrated status quo value (see analysis/scenario.py).
+# Ranges are deliberately wide: players can push the system into failure as well as success.
+
+levers:
+  - key: referral_growth
+    group: Demand
+    label: Referral growth
+    unit: "% a year"
+    min: -3
+    max: 8
+    step: 0.25
+    default: status_quo
+    help: >
+      Growth in new referrals that start an 18-week clock. The status quo continues the last
+      three years' trend.
+
+  - key: capacity_growth
+    group: Capacity
+    label: NHS elective capacity growth
+    unit: "% a year"
+    min: -5
+    max: 20
+    step: 0.25
+    default: status_quo
+    help: >
+      Growth in staff, theatres and clinic time for planned care. Together with productivity,
+      the status quo reproduces the recent trend in clock stops.
+
+  - key: productivity_growth
+    group: Capacity
+    label: Productivity growth
+    unit: "% a year"
+    min: -2
+    max: 12
+    step: 0.25
+    default: status_quo
+    help: >
+      Extra treatment from the same resources. The status quo is NHS England's ambition of at
+      least 2% a year (acute productivity grew 2.7% in 2024/25).
+
+  - key: independent_sector_change
+    group: Capacity
+    label: Independent sector activity
+    unit: "% change"
+    min: -50
+    max: 100
+    step: 10
+    default: 0
+    help: >
+      Change in NHS-funded treatment by independent providers, who deliver about 1 in 10
+      clock stops today. Assumes the extra capacity exists.
+
+  - key: strike_days_per_year
+    group: Shocks
+    label: Strike days a year
+    unit: "days"
+    min: 0
+    max: 30
+    step: 1
+    default: 0
+    help: >
+      Days of industrial action, in rounds of up to five days. Each day loses treatment at the
+      rate seen in the 2025-26 resident doctors' strikes.
+
+  - key: severe_winter
+    group: Shocks
+    label: Severe winter every year
+    unit: toggle
+    default: false
+    help: >
+      Adds the worst December-to-February shortfall in planned treatment seen since 2015
+      (outside COVID) to every winter. The normal winter dip is always included.
