@@ -1,0 +1,24 @@
+# Published estimates used where our own data cannot pin a parameter down.
+# Each entry quotes its source; calibration code combines them with processed data.
+
+strike_list_impact:
+  description: >
+    NHS England analysis of how much the July 2023 to February 2024 strikes added to the
+    waiting list. Divided by rescheduled activity over the same months (from NHS England's
+    own per-round workbooks, config/industrial_action.yaml), it gives clock stops lost per
+    rescheduled appointment, net of any catch-up.
+  value: 140000
+  period_start: 2023-07-01
+  period_end: 2024-02-29
+  source: https://www.gov.uk/government/news/half-a-million-appointments-and-operations-saved-by-ending-resident-doctor-strikes
+  quote: "NHS England analysis showing that this added 140,000 more to the waiting lists"
+  note: >
+    The same press release says 507,000 appointments were rescheduled in that period, but
+    NHS England's per-round workbooks for those months sum to about 827,000. We use the
+    workbook total (the larger denominator), which gives the smaller, more conservative effect.
+
+productivity_ambition:
+  description: NHS England's minimum annual productivity growth ambition, used as the status quo.
+  value: 0.02
+  source: https://www.england.nhs.uk/long-read/medium-term-planning-framework-delivering-change-together-2026-27-to-2028-29/
+  quote: "delivery of the 2% annual productivity ambition, as a minimum"

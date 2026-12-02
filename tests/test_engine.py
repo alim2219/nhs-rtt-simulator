@@ -63,6 +63,23 @@ def test_capacity_is_used_exactly_when_binding() -> None:
     assert np.all(run.capacity_shortfall == 0)
 
 
+def test_removal_targets_are_met_when_replaying_history() -> None:
+    weeks = 20
+    targets = np.linspace(50_000, 70_000, weeks)
+    run = simulate(
+        geometric_list(7.4e6),
+        np.full(weeks, 420_000.0),
+        np.full(weeks, 70_000.0),
+        np.full(weeks, 290_000.0),
+        realistic_params(),
+        removal_targets=targets,
+    )
+    np.testing.assert_allclose(run.removals[0], targets, rtol=1e-7)
+    np.testing.assert_allclose(run.admitted[0], 70_000.0, rtol=1e-7)
+    flows = run.starts[0] - run.admitted[0] - run.nonadmitted[0] - run.removals[0]
+    np.testing.assert_allclose(np.diff(run.waiting_list[0]), flows, atol=1e-3)
+
+
 def test_excess_capacity_is_reported_not_forced() -> None:
     weeks = 20
     run = simulate(

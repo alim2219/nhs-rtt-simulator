@@ -1,4 +1,7 @@
-"""Refresh every processed dataset: ``uv run python -m rtt_sim.pipeline refresh``.
+"""Build every processed dataset: ``uv run python -m rtt_sim.pipeline all``.
+
+``refresh`` downloads and parses the data; ``calibrate`` fits the model and runs
+the backtests; ``all`` does both.
 
 Steps:
     1. Find and download the RTT time series and every monthly full extract.
@@ -133,12 +136,16 @@ def reconcile(flows: pd.DataFrame, bands: pd.DataFrame) -> pd.DataFrame:
 def main(argv: list[str] | None = None) -> int:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(prog="python -m rtt_sim.pipeline")
-    parser.add_argument("command", choices=["refresh"])
+    parser.add_argument("command", choices=["refresh", "calibrate", "all"])
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    if args.command == "refresh":
+    if args.command in ("refresh", "all"):
         refresh()
+    if args.command in ("calibrate", "all"):
+        from rtt_sim.pipeline.model_build import build_model
+
+        build_model()
     return 0
 
 

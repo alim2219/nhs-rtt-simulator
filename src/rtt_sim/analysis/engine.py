@@ -138,6 +138,59 @@ def _as_batch(x: Array, ndim: int) -> Array:
     return x[None, ...] if x.ndim == ndim - 1 else x
 
 
+def solve_intensities(
+    stock: Array,
+    exposure: Array,
+    curves: Array,
+    mu: Array,
+    targets: Array,
+    iterations: int = 40,
+    tol: float = 1e-9,
+) -> Array:
+    """Solve for intensity multipliers so each targeted exit stream hits its target.
+
+    For streams ``j = 1..J`` with curves ``s_j`` and a fixed background intensity
+    ``mu``, find ``theta_j >= 0`` such that
+    ``E_j = sum_m x_m (1 - e^{-Lambda_m}) theta_j s_j[m] / S_m = c_j``, where
+    ``S_m = sum_j theta_j s_j[m] + mu[m]`` and ``Lambda_m = S_m * exposure_m``.
+    Uses a damped Newton iteration with the analytic Jacobian.
+
+    Args:
+        stock: ``(B, M)`` people exposed this week (new arrivals plus each band).
+        exposure: ``(M,)`` fraction of the week each group is exposed.
+        curves: ``(J, M)`` relative intensity curve for each targeted stream.
+        mu: ``(M,)`` fixed (untargeted) intensity per group.
+        targets: ``(B, J)`` feasible weekly totals for each stream.
+        iterations: Maximum Newton steps.
+        tol: Relative tolerance on each stream's total.
+
+    Returns:
+        ``(B, J)`` non-negative multipliers.
+    """
+    weighted = np.einsum("bm,jm,m->bj", stock, curves, exposure)
+    theta = np.where(weighted > 0, targets / np.maximum(weighted, _EPS), 0.0)
+    eye = np.eye(curves.shape[0])
+    for _ in range(iterations):
+        a = theta[:, :, None] * curves[None, :, :]  # (B, J, M)
+        s = a.sum(axis=1) + mu + _EPS  # (B, M)
+        e = np.exp(-s * exposure)
+        p = 1.0 - e
+        totals = np.einsum("bm,bjm->bj", stock * p / s, a)
+        resid = totals - targets
+        if np.all(np.abs(resid) <= tol * np.maximum(targets, 1.0)):
+            break
+        # dE_j/dtheta_l = sum_m x [e expo s_l a_j / S + p (delta_jl s_j / S - a_j s_l / S^2)]
+        term1 = np.einsum("bm,lm,bjm->bjl", stock * e * exposure / s, curves, a)
+        term2 = np.einsum("bm,jm,jl->bjl", stock * p / s, curves, eye)
+        term3 = np.einsum("bm,bjm,lm->bjl", stock * p / s**2, a, curves)
+        jac = term1 + term2 - term3 + 1e-12 * eye
+        step = np.linalg.solve(jac, resid[..., None])[..., 0]
+        # Damping: never step more than halfway to zero, so theta stays positive.
+        theta = np.where(step > 0.5 * theta, 0.5 * theta, theta - step)
+        theta = np.where(targets > 0, theta, 0.0)
+    return theta
+
+
 def solve_thetas(
     stock: Array,
     exposure: Array,
@@ -146,62 +199,25 @@ def solve_thetas(
     mu: Array,
     cap_a: Array,
     cap_n: Array,
-    iterations: int = 30,
-    tol: float = 1e-9,
 ) -> tuple[Array, Array]:
-    """Solve for the capacity multipliers so expected clock stops equal capacity.
-
-    Uses a damped two-dimensional Newton iteration on
-    ``E_k(theta_A, theta_N) = sum_a n_a (1 - e^{-Lambda_a}) theta_k s_k[a] / S_a = c_k``
-    with ``S_a = theta_A s_A[a] + theta_N s_N[a] + mu[a]`` and ``Lambda_a = S_a * exposure_a``.
+    """Two-stream convenience wrapper around :func:`solve_intensities`.
 
     Args:
-        stock: ``(B, M)`` people exposed this week (new arrivals plus each band).
-        exposure: ``(M,)`` fraction of the week each group is exposed.
-        s_a: ``(M,)`` admitted priority curve per group.
-        s_n: ``(M,)`` non-admitted priority curve per group.
-        mu: ``(M,)`` unreported-removal intensity per group.
-        cap_a: ``(B,)`` feasible admitted capacity target.
-        cap_n: ``(B,)`` feasible non-admitted capacity target.
-        iterations: Maximum Newton steps.
-        tol: Relative tolerance on clock stops.
+        stock: ``(B, M)`` people exposed this week.
+        exposure: ``(M,)`` exposure per group.
+        s_a: ``(M,)`` admitted priority curve.
+        s_n: ``(M,)`` non-admitted priority curve.
+        mu: ``(M,)`` fixed removal intensity.
+        cap_a: ``(B,)`` admitted target.
+        cap_n: ``(B,)`` non-admitted target.
 
     Returns:
-        ``(theta_A, theta_N)``, each ``(B,)`` and non-negative.
+        ``(theta_A, theta_N)``.
     """
-    wa = (stock * s_a * exposure).sum(axis=1)
-    wn = (stock * s_n * exposure).sum(axis=1)
-    th_a = np.where(wa > 0, cap_a / np.maximum(wa, _EPS), 0.0)
-    th_n = np.where(wn > 0, cap_n / np.maximum(wn, _EPS), 0.0)
-    for _ in range(iterations):
-        a = th_a[:, None] * s_a
-        b = th_n[:, None] * s_n
-        s = a + b + mu + _EPS
-        lam = s * exposure
-        e = np.exp(-lam)
-        p = 1.0 - e
-        ea = (stock * p * a / s).sum(axis=1)
-        en = (stock * p * b / s).sum(axis=1)
-        ra, rn = ea - cap_a, en - cap_n
-        if np.all(np.abs(ra) <= tol * np.maximum(cap_a, 1.0)) and np.all(
-            np.abs(rn) <= tol * np.maximum(cap_n, 1.0)
-        ):
-            break
-        # Jacobian of (E_A, E_N) with respect to (theta_A, theta_N).
-        d_aa = (stock * (e * s_a * exposure * a / s + p * s_a * (s - a) / s**2)).sum(axis=1)
-        d_an = (stock * (e * s_n * exposure * a / s - p * a * s_n / s**2)).sum(axis=1)
-        d_na = (stock * (e * s_a * exposure * b / s - p * b * s_a / s**2)).sum(axis=1)
-        d_nn = (stock * (e * s_n * exposure * b / s + p * s_n * (s - b) / s**2)).sum(axis=1)
-        det = d_aa * d_nn - d_an * d_na
-        safe = np.abs(det) > _EPS
-        step_a = np.where(safe, (d_nn * ra - d_an * rn) / np.where(safe, det, 1.0), 0.0)
-        step_n = np.where(safe, (d_aa * rn - d_na * ra) / np.where(safe, det, 1.0), 0.0)
-        # Damping: never step more than halfway to zero, so theta stays positive.
-        th_a = np.where(step_a > 0.5 * th_a, 0.5 * th_a, th_a - step_a)
-        th_n = np.where(step_n > 0.5 * th_n, 0.5 * th_n, th_n - step_n)
-        th_a = np.where(cap_a > 0, th_a, 0.0)
-        th_n = np.where(cap_n > 0, th_n, 0.0)
-    return th_a, th_n
+    theta = solve_intensities(
+        stock, exposure, np.stack([s_a, s_n]), mu, np.stack([cap_a, cap_n], axis=1)
+    )
+    return theta[:, 0], theta[:, 1]
 
 
 def simulate(
@@ -210,6 +226,7 @@ def simulate(
     capacity_admitted: Array,
     capacity_nonadmitted: Array,
     params: EngineParams,
+    removal_targets: Array | None = None,
     max_weekly_exit_share: float = 0.9,
     record_bands: bool = False,
 ) -> WeeklyRun:
@@ -221,7 +238,11 @@ def simulate(
         capacity_admitted: ``(T,)`` or ``(B, T)`` admitted clock-stop capacity per week.
         capacity_nonadmitted: ``(T,)`` or ``(B, T)`` non-admitted capacity per week.
         params: Priority curves and removal rates.
-        max_weekly_exit_share: Cap on the share of exposed people who can stop in
+        removal_targets: Optional ``(T,)`` or ``(B, T)`` unreported removals per week.
+            When given, removals are driven to these totals with ``removal_rate``
+            used only as their shape across bands (used to replay history). When
+            omitted, ``removal_rate`` acts as a fixed intensity (used in projections).
+        max_weekly_exit_share: Cap on the share of exposed people who can leave in
             one week. When capacity exceeds this, it is not binding: the list is
             effectively cleared and the unused capacity is recorded as a shortfall.
         record_bands: Keep exits by band (needed for calibration, costly for big batches).
@@ -233,60 +254,62 @@ def simulate(
         ValueError: On mismatched shapes or negative inputs.
     """
     k = params.n_bands
-    n = _as_batch(initial, 2).copy()
-    r = _as_batch(starts, 2)
-    ca = _as_batch(capacity_admitted, 2)
-    cn = _as_batch(capacity_nonadmitted, 2)
-    batch = max(x.shape[0] for x in (n, r, ca, cn))
-    n, r, ca, cn = (np.broadcast_to(x, (batch, x.shape[1])).copy() for x in (n, r, ca, cn))
+    arrays = [initial, starts, capacity_admitted, capacity_nonadmitted]
+    if removal_targets is not None:
+        arrays.append(removal_targets)
+    arrays = [_as_batch(x, 2) for x in arrays]
+    batch = max(x.shape[0] for x in arrays)
+    arrays = [np.broadcast_to(x, (batch, x.shape[1])).copy() for x in arrays]
+    n, r, ca, cn = arrays[:4]
+    cu = arrays[4] if removal_targets is not None else None
     weeks = r.shape[1]
     if n.shape[1] != k:
         raise ValueError(f"initial has {n.shape[1]} bands, params have {k}")
-    if ca.shape[1] != weeks or cn.shape[1] != weeks:
-        raise ValueError("starts and capacities must cover the same number of weeks")
-    if (n < 0).any() or (r < 0).any() or (ca < 0).any() or (cn < 0).any():
-        raise ValueError("stocks, starts and capacities must be non-negative")
+    if any(x.shape[1] != weeks for x in arrays[2:]):
+        raise ValueError("starts, capacities and removal targets must cover the same weeks")
+    if any((x < 0).any() for x in arrays):
+        raise ValueError("stocks, starts, capacities and targets must be non-negative")
 
     exposure = np.concatenate([[params.new_exposure], np.ones(k)])
     s_a = _over_week(params.priority_admitted)
     s_n = _over_week(params.priority_nonadmitted)
-    mu = _over_week(params.removal_rate)
+    s_u = _over_week(params.removal_rate)
+    if cu is None:
+        curves, mu = np.stack([s_a, s_n]), s_u
+    else:
+        curves, mu = np.stack([s_a, s_n, s_u]), np.zeros_like(s_u)
+    eligible = np.where(curves.sum(axis=0) + mu > 0, 1.0, 0.0)
 
     stocks = np.empty((batch, weeks + 1, k))
     stocks[:, 0] = n
-    out_a = np.empty((batch, weeks))
-    out_n = np.empty((batch, weeks))
-    out_u = np.empty((batch, weeks))
+    out = np.empty((3, batch, weeks))
     shortfall = np.zeros((batch, weeks))
     by_band = np.empty((3, batch, weeks, k + 1)) if record_bands else None
 
     for t in range(weeks):
         x = np.concatenate([r[:, t : t + 1], n], axis=1)
-        exposed = (x * np.where(s_a + s_n > 0, 1.0, 0.0) * exposure).sum(axis=1)
-        limit = max_weekly_exit_share * exposed
-        demand = ca[:, t] + cn[:, t]
+        wanted = np.stack([ca[:, t], cn[:, t]] + ([cu[:, t]] if cu is not None else []), axis=1)
+        limit = max_weekly_exit_share * (x * eligible * exposure).sum(axis=1)
+        demand = wanted.sum(axis=1)
         scale = np.where(demand > limit, limit / np.maximum(demand, _EPS), 1.0)
-        target_a, target_n = ca[:, t] * scale, cn[:, t] * scale
-        shortfall[:, t] = demand - target_a - target_n
+        targets = wanted * scale[:, None]
+        shortfall[:, t] = demand - targets.sum(axis=1)
 
-        th_a, th_n = solve_thetas(x, exposure, s_a, s_n, mu, target_a, target_n)
-        a = th_a[:, None] * s_a
-        b = th_n[:, None] * s_n
-        s = a + b + mu + _EPS
+        theta = solve_intensities(x, exposure, curves, mu, targets)
+        a = theta[:, :, None] * curves[None, :, :]
+        if cu is None:
+            a = np.concatenate([a, np.broadcast_to(mu, (batch, 1, k + 1))], axis=1)
+        s = a.sum(axis=1) + _EPS
         p = 1.0 - np.exp(-s * exposure)
-        exit_a = x * p * a / s
-        exit_n = x * p * b / s
-        exit_u = x * p * mu / s
-        surv = np.maximum(x - exit_a - exit_n - exit_u, 0.0)
+        exits = x[:, None, :] * (p / s)[:, None, :] * a  # (B, 3, K + 1)
+        surv = np.maximum(x - exits.sum(axis=1), 0.0)
 
         n = np.concatenate(
             [surv[:, :1], surv[:, 1 : k - 1], surv[:, k - 1 : k] + surv[:, k:]], axis=1
         )
         stocks[:, t + 1] = n
-        out_a[:, t] = exit_a.sum(axis=1)
-        out_n[:, t] = exit_n.sum(axis=1)
-        out_u[:, t] = exit_u.sum(axis=1)
+        out[:, :, t] = exits.sum(axis=2).T
         if by_band is not None:
-            by_band[0, :, t], by_band[1, :, t], by_band[2, :, t] = exit_a, exit_n, exit_u
+            by_band[:, :, t] = exits.transpose(1, 0, 2)
 
-    return WeeklyRun(stocks, r, out_a, out_n, out_u, shortfall, by_band)
+    return WeeklyRun(stocks, r, out[0], out[1], out[2], shortfall, by_band)
