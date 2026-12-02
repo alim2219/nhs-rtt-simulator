@@ -15,6 +15,7 @@ import yaml
 
 from rtt_sim.analysis.calibrate import calibration_from_frame
 from rtt_sim.analysis.scenario import Context, Levers, make_context
+from rtt_sim.analysis.uncertainty import ErrorModel, fit_error_model
 from rtt_sim.config import CONFIG_DIR, HORIZON_END, PROCESSED_DIR
 
 #: Levers expressed in percent in the app and as fractions in the model.
@@ -96,6 +97,12 @@ def load_history() -> pd.DataFrame:
 def load_backtests() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Backtest tables and scores."""
     return _read("backtests"), _read("backtest_scores")
+
+
+@lru_cache(maxsize=1)
+def error_model() -> ErrorModel:
+    """Forecast-error model for the uncertainty ranges."""
+    return fit_error_model(_read("forecast_errors"))
 
 
 @lru_cache(maxsize=1)

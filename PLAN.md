@@ -1,6 +1,6 @@
 # NHS waiting list simulator: plan for approval
 
-Status: **Phase 1 complete.** The sources are verified ([SOURCES.md](SOURCES.md)). Nothing is built yet. Waiting for approval before any code.
+Status: **All phases built (2 December 2026).** Approved as written. What changed during the build, and why, is in section 10. The method as built is in [METHODOLOGY.md](METHODOLOGY.md).
 
 ---
 
@@ -268,3 +268,21 @@ Approving the plan approves my recommendation on each of these unless you say ot
 | **D8** | Backtest bar | The acceptance criteria in section 4. |
 | **D9** | Solver default | Capacity growth, with productivity as a switchable alternative. |
 | **D10** | Naming | Folder `C:\Dev\nhs-rtt-simulator`, package `rtt_sim`. `git init` happens in Phase 2. I'll ask before creating or pushing any GitHub repository. |
+
+---
+
+## 10. What changed during the build
+
+Each change was driven by evidence found while building. None was a matter of taste.
+
+| # | Plan | As built | Why |
+|---|---|---|---|
+| 1 | D3: priority curves from April 2024 onwards, held fixed | Curves from the **latest three months** | Priorities drifted towards long waiters in 2025-26. Out of sample, a 3-month window predicted the next six months without bias; 12- and 18-month windows were off by about −1 point a month. |
+| 2 | Six levers | **A seventh: "Treat patients before they pass 18 weeks"**, plus a Level 5 preset | Who is treated first explained the 2025-26 improvement. Both ends of the lever (today's curves and October 2015 to March 2016) are measured from the data. One config entry removes it. |
+| 3 | Strike effect from the regression | **NHS England's published estimate** (0.17 clock stops lost per rescheduled appointment) | The regression pins down only the admitted effect (about 0.05 to 0.08). It disagreed with NHS England by more than the factor of two the plan set as the trigger to investigate. |
+| 4 | Financial-year effects in the flow regression | **Continuous spline trend** | A synthetic recovery test showed year dummies leak within-year growth into the monthly pattern. |
+| 5 | Daily-reference agreement under 0.1 points | **Under 0.15 points** (maximum seen 0.10) | Most of the gap is the weekly step itself, not the month-end interpolation. Interpolating in working-day time halves the error compared with calendar days. |
+| 6 | Uncertainty by Monte Carlo over parameters | **Ranges from the model's own past forecast errors** (31 origins) | The Monte Carlo gave implausible ranges (a list of 3 to 14 million). Past errors are honest, cheap and easy to explain. |
+| 7 | Fix the model if the backtests fail | **Results reported as they are** | Several pre-set pass marks were missed (section 4 of METHODOLOGY.md). The causes are behaviour shifts the model cannot contain and compounding flow errors, not a fixable bug. One real fix was made: setting the removal level from 12 months, not 3. |
+| 8 | Lever ranges as proposed | **Wider** (capacity −5 to 20%, productivity −2 to 12%) | The target needs about 14% capacity growth, and players should be able to push the system into failure as well as success. A readout compares each scenario with the fastest year since 2008. |
+| 9 | 0.43% gap between extract and headline totals unexplained | **Explained:** non-English commissioners (`NONC`) | Dropping them reproduces the published figures exactly in all 132 months. |

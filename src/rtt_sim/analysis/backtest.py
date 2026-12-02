@@ -187,3 +187,60 @@ def run_backtest(
         < min(scores["no_change_p18_mae_pp"], scores["trend_p18_mae_pp"]),
     }
     return BacktestResult(origin, table, scores, passed)
+
+
+def forecast_errors(
+    flows: pd.DataFrame,
+    bands: pd.DataFrame,
+    calendar: pd.DataFrame,
+    totals: pd.DataFrame,
+    origins: list[pd.Timestamp],
+    productivity: float,
+    strike_loss: float,
+    horizon: int = 12,
+) -> pd.DataFrame:
+    """Status quo forecast errors from many origins, 1 to ``horizon`` months ahead.
+
+    Each origin is calibrated on data up to that month only. Strikes enter as
+    they actually happened (they are scenario inputs, not forecasts).
+
+    Returns:
+        Rows with ``origin``, ``months_ahead``, ``list_error`` (forecast / actual - 1)
+        and ``share_error`` (forecast - actual, as a fraction).
+    """
+    from rtt_sim.analysis.calibrate import calibrate
+
+    last = flows["month"].max()
+    cal_daily = calendar.set_index("date")["rescheduled"]
+    resched = cal_daily.groupby(cal_daily.index.to_period("M")).sum()
+    resched.index = resched.index.to_timestamp()
+    actual = flows.set_index("month")
+    rows = []
+    for origin in origins:
+        months = pd.date_range(origin + pd.DateOffset(months=1), periods=horizon, freq="MS")
+        if months[-1] > last:
+            continue
+        cal = calibrate(flows, bands, calendar, totals, origin)
+        ctx = _context(
+            cal,
+            flows,
+            bands,
+            calendar,
+            months[-1] + pd.offsets.MonthEnd(0),
+            productivity,
+            strike_loss,
+        )
+        fc = run_drivers(ctx, [monthly_drivers(ctx, ctx.status_quo(), rescheduled=resched)])
+        f = fc.frame()
+        for h, m in enumerate(months, start=1):
+            end = m + pd.offsets.MonthEnd(0)
+            a = actual.loc[m]
+            rows.append(
+                {
+                    "origin": origin,
+                    "months_ahead": h,
+                    "list_error": float(f.loc[end, "waiting_list"] / a["waiting_list"] - 1),
+                    "share_error": float(f.loc[end, "within_18w_share"] - a["within_18w_share"]),
+                }
+            )
+    return pd.DataFrame(rows)

@@ -25,7 +25,7 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from rtt_sim.analysis.calibrate import Calibration, weighted_days
-from rtt_sim.analysis.engine import simulate
+from rtt_sim.analysis.engine import EngineParams, simulate
 from rtt_sim.analysis.timeline import (
     Timeline,
     month_end_stocks,
@@ -209,6 +209,7 @@ def run_drivers(
     drivers: list[pd.DataFrame],
     removal_targets: list[pd.Series] | None = None,
     prioritisation: float = 0.0,
+    params: EngineParams | None = None,
 ) -> Projection:
     """Run the engine for a batch of monthly driver tables sharing one context.
 
@@ -217,6 +218,7 @@ def run_drivers(
         drivers: One frame per scenario (output of :func:`monthly_drivers`).
         removal_targets: Optional monthly unreported removals per scenario (replays).
         prioritisation: Priority blend shared by the whole batch.
+        params: Engine parameters to use instead of the calibrated ones (uncertainty runs).
 
     Returns:
         A :class:`Projection` covering month ends from the origin's next month to
@@ -249,7 +251,7 @@ def run_drivers(
         weekly["starts"],
         weekly["admitted"],
         weekly["nonadmitted"],
-        cal.engine_params(prioritisation),
+        params or cal.engine_params(prioritisation),
         removal_targets=targets,
     )
 

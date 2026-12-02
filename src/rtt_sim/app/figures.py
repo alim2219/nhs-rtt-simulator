@@ -8,6 +8,8 @@ solid hairline grids; selective direct labels; unified hover.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -85,7 +87,7 @@ def projection_figure(
     scenario: pd.DataFrame,
     status_quo: pd.DataFrame | None,
     ghost: pd.DataFrame | None,
-    band: tuple[pd.Series, pd.Series] | None,
+    band: Any,
     target_share: float,
     target_date: pd.Timestamp,
     checkpoint_share: float,
@@ -102,7 +104,7 @@ def projection_figure(
         scenario: The player's projection (same columns, indexed by month end).
         status_quo: Status quo projection, drawn as a recessive reference.
         ghost: The previous run, drawn faintly for comparison.
-        band: Optional (lower, upper) 18-week share band from the uncertainty runs.
+        band: Optional 80% range (an ``uncertainty.Range``) around the scenario.
         target_share: The standard (0.92).
         target_date: Its deadline.
         checkpoint_share: Interim target (0.70).
@@ -125,21 +127,28 @@ def projection_figure(
     mil = "%{y:.2f} million"
 
     if band is not None:
-        lo, hi = band
-        fig.add_trace(
-            go.Scatter(
-                x=list(hi.index) + list(lo.index[::-1]),
-                y=list(100 * hi.to_numpy()) + list(100 * lo.to_numpy()[::-1]),
-                fill="toself",
-                fillcolor=BAND,
-                line={"width": 0},
-                name="80% range",
-                hoverinfo="skip",
-                meta="projection",
-            ),
-            row=1,
-            col=1,
-        )
+        for row, lo, hi, scale, show in (
+            (1, band.share_lo, band.share_hi, 100.0, True),
+            (2, band.list_lo, band.list_hi, 1e-6, False),
+        ):
+            xs = [pd.Timestamp(v).isoformat() for v in list(hi.index) + list(lo.index[::-1])]
+            ys = [float(v) * scale for v in list(hi.to_numpy()) + list(lo.to_numpy()[::-1])]
+            fig.add_trace(
+                go.Scatter(
+                    x=xs,
+                    y=ys,
+                    fill="toself",
+                    fillcolor=BAND,
+                    line={"width": 0},
+                    name="80% range (past forecast errors)",
+                    legendgroup="band",
+                    showlegend=show,
+                    hoverinfo="skip",
+                    meta="projection",
+                ),
+                row=row,
+                col=1,
+            )
     fig.add_trace(
         _line(h.index, 100 * h["within_18w_share"], "Published figures", INK_2, hover=pct),
         row=1,
@@ -326,7 +335,10 @@ def projection_figure(
                 col=1,
             )
 
-    top = max(10.0, float(np.nanmax(s["waiting_list"])) / 1e6 * 1.15)
+    peak = float(np.nanmax(s["waiting_list"]))
+    if band is not None:
+        peak = max(peak, float(band.list_hi.max()))
+    top = max(10.0, peak / 1e6 * 1.1)
     fig.update_yaxes(range=[40, 100], ticksuffix="%", row=1, col=1)
     fig.update_yaxes(range=[0, top], ticksuffix="m", row=2, col=1)
     fig.update_xaxes(range=[HISTORY_START, x1 + pd.Timedelta(days=20)])

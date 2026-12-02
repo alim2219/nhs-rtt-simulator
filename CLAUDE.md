@@ -2,7 +2,7 @@
 
 Portfolio project for a No10 Data Science (10DS) application. An interactive stock-and-flow simulator of the NHS England referral to treatment (RTT) waiting list: users change levers and watch the list and the 18-week percentage respond over 3 to 5 years. It should feel like a well-designed game and stay analytically sound.
 
-**State:** Phase 1 (sources and plan) is done. Read [PLAN.md](PLAN.md) before doing anything else. Build only the phase the owner has approved, and stop at that phase's "done when" line for review.
+**State:** All phases are built (2 December 2026). [PLAN.md](PLAN.md) section 10 lists what changed during the build; [METHODOLOGY.md](METHODOLOGY.md) describes the model as built. Propose a plan and wait for approval before any large change.
 
 # Project standards
 

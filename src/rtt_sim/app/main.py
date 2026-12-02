@@ -27,6 +27,7 @@ from dash import (
 
 from rtt_sim.analysis.scenario import first_month_reaching, project, share_at
 from rtt_sim.analysis.solver import solve
+from rtt_sim.analysis.uncertainty import range_around
 from rtt_sim.app import data, figures, text
 from rtt_sim.config import (
     CHECKPOINT_DATE,
@@ -207,6 +208,7 @@ def _simulator(ctx_: Any) -> html.Div:
                                     _tile("tile-list", "Waiting list, March 2029"),
                                     _tile("tile-hit", "92% first reached"),
                                     _tile("tile-long", "Waiting over a year, March 2029"),
+                                    _tile("tile-chance", "Chance of 92% on time"),
                                 ],
                                 className="tiles",
                             ),
@@ -238,6 +240,7 @@ def _simulator(ctx_: Any) -> html.Div:
 
 def _trust() -> html.Div:
     tables, scores = data.load_backtests()
+    em = data.error_model()
     origins = list(dict.fromkeys(tables["origin"]))
     s = scores.pivot(index="metric", columns="origin", values="value")
     checks = [
@@ -300,7 +303,14 @@ def _trust() -> html.Div:
             dcc.Graph(
                 figure=figures.backtest_figure(tables, origins), config={"displaylogo": False}
             ),
-            dcc.Markdown(TRUST_NOTES, className="prose"),
+            dcc.Markdown(
+                TRUST_NOTES.format(
+                    n_origins=em.origins,
+                    list12=float(em.list_sd(12)),
+                    share12=100 * float(em.share_sd(12)),
+                ),
+                className="prose",
+            ),
         ],
         className="panel",
     )
@@ -327,12 +337,19 @@ TRUST_NOTES = """
    the NHS moved treatment towards people who had waited longer. The 18-week share rose almost
    4 points while the list barely moved. A model calibrated on earlier behaviour could not
    foresee that. This is why the simulator uses the latest three months of priorities.
-3. **List forecasts end 3.5 to 4% off**, about as good as the naive forecasts. The list is the
-   small difference between two large flows (about 21 million referrals and 21 million exits a
-   year), so a 1% error in either moves it by 3 to 5%.
+3. **List forecasts end 3.5 to 4% off in these three tests**, about as good as the naive
+   forecasts. The list is the small difference between two large flows (about 21 million
+   referrals and 21 million exits a year), so a 1% error in either moves it by 3 to 5%.
 4. **The 2018 long-wait figure (346%) looks worse than it is:** fewer than 3,000 people waited
    over a year then, so a few thousand too many is a huge percentage. Since 2024 the same check
    passes.
+
+**Where the shaded range comes from.** The model's status quo forecast was rerun from
+{n_origins} past months (2016 to 2019 and 2022 to 2025), each using only data available
+then. After a year, the waiting list was off by {list12:.0%} and the 18-week share by
+{share12:.1f} points (root mean square). The range on the simulator widens with the
+horizon at the same rate as those errors did, and the "chance of 92% on time" comes from
+the same errors. A scenario that only just reaches par has about an even chance.
 
 **How to read the simulator, then:** it shows how the list and waits respond to the levers,
 under today's way of prioritising patients. It is a tool for comparing choices, not a point
@@ -595,6 +612,8 @@ def register_callbacks(app: Dash) -> None:
         Output("tile-hit-note", "children"),
         Output("tile-long", "children"),
         Output("tile-long-note", "children"),
+        Output("tile-chance", "children"),
+        Output("tile-chance-note", "children"),
         Output("numbers", "children"),
         Output("last-run", "data"),
         Output("ghost", "data"),
@@ -631,12 +650,15 @@ def register_callbacks(app: Dash) -> None:
         if ghost_df is not None:
             ghost_df.index = pd.to_datetime(ghost_df.index)
 
+        rng = range_around(
+            scen, data.error_model(), ctx_.calibration.train_end, DEADLINE, TARGET_SHARE
+        )
         fig = figures.projection_figure(
             hist,
             scen,
             base,
             ghost_df,
-            None,
+            rng,
             TARGET_SHARE,
             DEADLINE,
             CHECKPOINT_SHARE,
@@ -704,6 +726,8 @@ def register_callbacks(app: Dash) -> None:
             hit_note,
             f"{at['over_52w']:,.0f}",
             f"Now {long_now:,.0f}",
+            _chance(rng.chance_of_target),
+            "From past forecast errors",
             _numbers_table(scen),
             run,
             new_ghost,
@@ -768,6 +792,14 @@ def register_callbacks(app: Dash) -> None:
         State("frame-months", "data"),
         prevent_initial_call=True,
     )
+
+
+def _chance(p: float) -> str:
+    if p < 0.01:
+        return "Under 1%"
+    if p > 0.99:
+        return "Over 99%"
+    return f"{p:.0%}"
 
 
 def _readout(value: float, key: str) -> str:

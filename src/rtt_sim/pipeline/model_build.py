@@ -12,7 +12,7 @@ from datetime import date
 import pandas as pd
 import yaml
 
-from rtt_sim.analysis.backtest import AcceptanceCriteria, run_backtest
+from rtt_sim.analysis.backtest import AcceptanceCriteria, forecast_errors, run_backtest
 from rtt_sim.analysis.calibrate import (
     calibrate,
     calibration_to_frame,
@@ -26,6 +26,9 @@ log = logging.getLogger("rtt_sim.pipeline")
 
 #: Backtest origins and lengths: pre-COVID, before the 2025-26 priority shift, and current.
 BACKTESTS = (("2018-03-01", 23), ("2025-09-01", 12), ("2026-03-01", 6))
+
+#: Origins for the past-forecast-error ranges: every two months, outside the COVID years.
+ERROR_ORIGINS = (("2016-12-01", "2019-02-01"), ("2022-12-01", "2025-09-01"))
 
 
 def load_external() -> dict:
@@ -96,6 +99,11 @@ def build_model() -> None:
         PROCESSED_DIR / "backtests.parquet", index=False
     )
     pd.DataFrame(scores).to_parquet(PROCESSED_DIR / "backtest_scores.parquet", index=False)
+
+    origins = [o for a, b in ERROR_ORIGINS for o in pd.date_range(a, b, freq="2MS")]
+    log.info("Past forecast errors from %d origins", len(origins))
+    errors = forecast_errors(flows, bands, calendar, totals, origins, productivity, strike_loss)
+    errors.to_parquet(PROCESSED_DIR / "forecast_errors.parquet", index=False)
     pd.DataFrame([{"built": date.today().isoformat(), "train_end": train_end}]).to_parquet(
         PROCESSED_DIR / "model_meta.parquet", index=False
     )
