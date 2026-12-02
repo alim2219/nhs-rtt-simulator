@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rtt-simulator",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "python", "-m", "rtt_sim.app"],
+      "port": 8050
+    }
+  ]
+}

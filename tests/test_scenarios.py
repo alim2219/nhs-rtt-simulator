@@ -102,3 +102,14 @@ def test_presets_load_and_use_known_levers(ctx) -> None:
         lv = levers_from_display(preset_display(ctx, preset))
         assert isinstance(lv, Levers)
     assert next(p.key for p in presets()) == "status_quo"
+
+
+def test_prioritisation_batches_in_order_and_helps(ctx) -> None:
+    sq = ctx.status_quo()
+    mixed = [sq, sq.with_(prioritisation=1.0), sq.with_(prioritisation=0.5), sq]
+    pr = project(ctx, mixed)
+    alone = project(ctx, [sq.with_(prioritisation=1.0)])
+    np.testing.assert_allclose(pr.within_18w_share[1], alone.within_18w_share[0])
+    np.testing.assert_allclose(pr.within_18w_share[0], pr.within_18w_share[3])
+    final = share_at(pr, DEADLINE)
+    assert final[0] < final[2] < final[1]

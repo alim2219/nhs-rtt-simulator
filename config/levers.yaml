@@ -71,3 +71,16 @@ levers:
     help: >
       Adds the worst December-to-February shortfall in planned treatment seen since 2015
       (outside COVID) to every winter. The normal winter dip is always included.
+
+  - key: prioritisation
+    group: Priorities
+    label: Treat patients before they pass 18 weeks
+    unit: "%"
+    min: 0
+    max: 100
+    step: 10
+    default: 0
+    help: >
+      0% keeps today's pattern, which favours very early discharges and the longest waits.
+      100% returns to the 2015-16 pattern, when the standard was last met and trusts aimed to
+      treat patients before they passed 18 weeks. Both patterns are measured from the data.

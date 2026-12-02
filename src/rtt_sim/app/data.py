@@ -23,6 +23,7 @@ PERCENT_LEVERS = {
     "capacity_growth",
     "productivity_growth",
     "independent_sector_change",
+    "prioritisation",
 }
 
 

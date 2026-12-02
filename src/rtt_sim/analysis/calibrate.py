@@ -81,6 +81,8 @@ class Calibration:
     removal_level: float
     independent_share: dict[str, float]
     rescheduled_per_strike_day: float
+    historic_admitted: Array  # priority curves from 2015-16, when the standard was met
+    historic_nonadmitted: Array
     diagnostics: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -88,11 +90,17 @@ class Calibration:
         """Number of wait bands the curves cover."""
         return int(self.priority_admitted.shape[0])
 
-    def engine_params(self) -> EngineParams:
-        """Parameters for projections (removals as a fixed intensity)."""
+    def engine_params(self, prioritisation: float = 0.0) -> EngineParams:
+        """Parameters for projections (removals as a fixed intensity).
+
+        Args:
+            prioritisation: Blend from today's priority curves (0) to the 2015-16
+                curves (1), when trusts aimed to treat patients before 18 weeks.
+        """
+        w = float(np.clip(prioritisation, 0.0, 1.0))
         return EngineParams(
-            self.priority_admitted,
-            self.priority_nonadmitted,
+            (1 - w) * self.priority_admitted + w * self.historic_admitted,
+            (1 - w) * self.priority_nonadmitted + w * self.historic_nonadmitted,
             self.removal_level * self.removal_shape,
         )
 
@@ -479,6 +487,29 @@ def calibrate_removal_level(batch: ReplayBatch, params_shape: EngineParams) -> f
 
 # --------------------------------------------------------------------------- top level
 
+#: Months whose priority pattern represents the era when the 18-week standard was met.
+HISTORIC_PRIORITY_WINDOW = (pd.Timestamp("2015-10-01"), pd.Timestamp("2016-03-01"))
+
+
+def historic_priority_curves(
+    bands: pd.DataFrame, monthly: pd.DataFrame, k: int
+) -> tuple[Array, Array]:
+    """Priority curves from October 2015 to March 2016, extended to ``k`` bands.
+
+    Those months carry 53 bands (top band 52+); the 52+ value is used for every
+    band from 52 up. The standard was last met in this period, under targets on
+    completed pathways that pushed trusts to treat patients before 18 weeks.
+    """
+    start, end = HISTORIC_PRIORITY_WINDOW
+    months = pd.date_range(start, end, freq="MS")
+    d = scaled_distributions(bands, monthly, months, 53)
+    inc = d["incomplete"]
+    out = []
+    for part in ("completed_admitted", "completed_nonadmitted"):
+        c = priority_curve(d[part][1:], inc[:-1], inc[1:])
+        out.append(np.concatenate([c[:52], np.full(max(k - 52, 0), c[52])])[:k])
+    return out[0], out[1]
+
 
 def independent_share(totals: pd.DataFrame, end: pd.Timestamp) -> dict[str, float]:
     """Independent sector share of each kind of clock stop over the 12 months to ``end``."""
@@ -538,6 +569,7 @@ def calibrate(
     dists = scaled_distributions(bands, monthly, months, k)
     inc = dists["incomplete"]
     s_a = priority_curve(dists["completed_admitted"][1:], inc[:-1], inc[1:])
+    hist_a, hist_n = historic_priority_curves(bands, monthly, k)
     s_n = priority_curve(dists["completed_nonadmitted"][1:], inc[:-1], inc[1:])
 
     batch = build_replays(monthly, dists, months, calendar, fits)
@@ -556,6 +588,8 @@ def calibrate(
         fits=fits,
         priority_admitted=s_a,
         priority_nonadmitted=s_n,
+        historic_admitted=hist_a,
+        historic_nonadmitted=hist_n,
         removal_shape=shape,
         removal_level=level,
         independent_share=independent_share(totals, train_end),
@@ -592,7 +626,13 @@ def calibration_to_frame(cal: Calibration) -> pd.DataFrame:
         add(sec, "r_squared", f.r_squared)
         for i, v in enumerate(f.month_effects):
             add(sec, "month_effect", v, index=i)
-    for key in ("priority_admitted", "priority_nonadmitted", "removal_shape"):
+    for key in (
+        "priority_admitted",
+        "priority_nonadmitted",
+        "removal_shape",
+        "historic_admitted",
+        "historic_nonadmitted",
+    ):
         for i, v in enumerate(getattr(cal, key)):
             add("curves", key, v, index=i)
     add("scalars", "removal_level", cal.removal_level)
@@ -638,6 +678,8 @@ def calibration_from_frame(df: pd.DataFrame) -> Calibration:
         fits=fits,
         priority_admitted=get("curves", "priority_admitted")["value"].to_numpy(),
         priority_nonadmitted=get("curves", "priority_nonadmitted")["value"].to_numpy(),
+        historic_admitted=get("curves", "historic_admitted")["value"].to_numpy(),
+        historic_nonadmitted=get("curves", "historic_nonadmitted")["value"].to_numpy(),
         removal_shape=get("curves", "removal_shape")["value"].to_numpy(),
         removal_level=float(get("scalars", "removal_level")["value"].iloc[0]),
         independent_share=dict(zip(share["key"], share["value"].astype(float), strict=True)),

@@ -29,3 +29,11 @@ scenarios:
     blurb: The smallest rise in capacity growth that reaches 92% by March 2029.
     levers: {}
     solve: capacity_growth
+
+  - key: priorities_first
+    level: 5
+    title: Change who goes first
+    blurb: Return to 2015-16 priorities, then find the capacity growth still needed.
+    levers:
+      prioritisation: 100
+    solve: capacity_growth

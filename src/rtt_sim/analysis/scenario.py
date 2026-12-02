@@ -9,7 +9,9 @@ away from that path:
   the status quo combination (so the defaults reproduce the trend exactly);
 * independent sector activity scales the independent share of clock stops;
 * strike days remove clock stops at the calibrated rate per rescheduled appointment;
-* a severe winter removes the calibrated shortfall every December to February.
+* a severe winter removes the calibrated shortfall every December to February;
+* prioritisation blends today's priority curves towards the 2015-16 curves, when
+  trusts aimed to treat patients before they passed 18 weeks.
 
 Pure functions, no I/O.
 """
@@ -46,6 +48,7 @@ class Levers:
     independent_sector_change: float = 0.0  # 0.5 = 50% more independent sector activity
     strike_days_per_year: float = 0.0
     severe_winter: bool = False
+    prioritisation: float = 0.0  # 0 = today's priorities, 1 = the 2015-16 pattern
 
     def with_(self, **changes: object) -> Levers:
         """Copy with some levers changed."""
@@ -202,7 +205,10 @@ class Projection:
 
 
 def run_drivers(
-    ctx: Context, drivers: list[pd.DataFrame], removal_targets: list[pd.Series] | None = None
+    ctx: Context,
+    drivers: list[pd.DataFrame],
+    removal_targets: list[pd.Series] | None = None,
+    prioritisation: float = 0.0,
 ) -> Projection:
     """Run the engine for a batch of monthly driver tables sharing one context.
 
@@ -210,6 +216,7 @@ def run_drivers(
         ctx: Projection context.
         drivers: One frame per scenario (output of :func:`monthly_drivers`).
         removal_targets: Optional monthly unreported removals per scenario (replays).
+        prioritisation: Priority blend shared by the whole batch.
 
     Returns:
         A :class:`Projection` covering month ends from the origin's next month to
@@ -242,7 +249,7 @@ def run_drivers(
         weekly["starts"],
         weekly["admitted"],
         weekly["nonadmitted"],
-        cal.engine_params(),
+        cal.engine_params(prioritisation),
         removal_targets=targets,
     )
 
@@ -274,8 +281,33 @@ def run_drivers(
 
 
 def project(ctx: Context, levers: list[Levers]) -> Projection:
-    """Project a batch of lever settings."""
-    return run_drivers(ctx, [monthly_drivers(ctx, lv) for lv in levers])
+    """Project a batch of lever settings.
+
+    Scenarios sharing a priority blend run as one vectorised batch; the results
+    are put back in the order given.
+    """
+    groups: dict[float, list[int]] = {}
+    for i, lv in enumerate(levers):
+        groups.setdefault(lv.prioritisation, []).append(i)
+    parts = {
+        w: run_drivers(ctx, [monthly_drivers(ctx, levers[i]) for i in idx], prioritisation=w)
+        for w, idx in groups.items()
+    }
+    if len(parts) == 1:
+        return next(iter(parts.values()))
+    order = np.empty(len(levers), dtype=int)
+    stacked: dict[str, list[Array]] = {}
+    pos = 0
+    for w, idx in groups.items():
+        for j, i in enumerate(idx):
+            order[i] = pos + j
+        pos += len(idx)
+        for name in Projection.__dataclass_fields__:
+            if name != "month_ends":
+                stacked.setdefault(name, []).append(getattr(parts[w], name))
+    first = next(iter(parts.values()))
+    fields = {name: np.concatenate(v, axis=0)[order] for name, v in stacked.items()}
+    return Projection(month_ends=first.month_ends, **fields)
 
 
 def first_month_reaching(projection: Projection, share: float, b: int = 0) -> pd.Timestamp | None:

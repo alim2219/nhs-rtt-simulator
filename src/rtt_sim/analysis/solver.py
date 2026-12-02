@@ -17,7 +17,12 @@ import pandas as pd
 from rtt_sim.analysis.scenario import Context, Levers, first_month_reaching, project, share_at
 
 #: Levers the solver may move, and whether more of the lever should help.
-SOLVABLE = ("capacity_growth", "productivity_growth", "independent_sector_change")
+SOLVABLE = (
+    "capacity_growth",
+    "productivity_growth",
+    "independent_sector_change",
+    "prioritisation",
+)
 
 
 @dataclass(frozen=True)
