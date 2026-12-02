@@ -26,7 +26,7 @@ from dash import (
 )
 
 from rtt_sim.analysis.scenario import first_month_reaching, project, share_at
-from rtt_sim.analysis.solver import solve
+from rtt_sim.analysis.solver import SEARCH_RANGES, solve
 from rtt_sim.analysis.uncertainty import range_around
 from rtt_sim.app import data, figures, text
 from rtt_sim.config import (
@@ -40,12 +40,6 @@ from rtt_sim.config import (
 DEADLINE = pd.Timestamp(TARGET_DATE)
 CHECKPOINT = pd.Timestamp(CHECKPOINT_DATE)
 HORIZON = pd.Timestamp(HORIZON_END)
-SOLVER_RANGES = {
-    "capacity_growth": (-0.05, 0.30),
-    "productivity_growth": (-0.02, 0.30),
-    "independent_sector_change": (-0.5, 5.0),
-    "prioritisation": (0.0, 1.0),
-}
 PAR_LABELS = {
     "capacity_growth": "NHS elective capacity growth",
     "productivity_growth": "Productivity growth",
@@ -583,10 +577,18 @@ def register_callbacks(app: Dash) -> None:
         values = data.preset_display(ctx_, preset)
         par = no_update
         if preset.solve:
-            lo, hi = SOLVER_RANGES[preset.solve]
-            res = solve(
-                ctx_, data.levers_from_display(values), preset.solve, TARGET_SHARE, DEADLINE, lo, hi
-            )
+            res = data.preset_solutions().get(preset.key)
+            if res is None:  # not precomputed for this calibration: solve now
+                lo, hi = SEARCH_RANGES[preset.solve]
+                res = solve(
+                    ctx_,
+                    data.levers_from_display(values),
+                    preset.solve,
+                    TARGET_SHARE,
+                    DEADLINE,
+                    lo,
+                    hi,
+                )
             if res.reachable and res.value is not None:
                 spec = next(s for s in data.lever_specs() if s.key == preset.solve)
                 shown = math.ceil(100 * res.value / spec.step) * spec.step
@@ -629,9 +631,8 @@ def register_callbacks(app: Dash) -> None:
         ctx_ = data.load_context()
         shown = _values_from_inputs(values, ids)
         levers = data.levers_from_display(shown)
-        sq = ctx_.status_quo()
-        pr = project(ctx_, [levers, sq])
-        scen, base = pr.frame(0), pr.frame(1)
+        pr = project(ctx_, [levers])
+        scen, base = pr.frame(0), data.status_quo_projection()
         hist = data.load_history()
 
         share = float(share_at(pr, DEADLINE)[0])
@@ -681,7 +682,7 @@ def register_callbacks(app: Dash) -> None:
                 ]
             ),
         ]
-        sq_share = float(share_at(pr, DEADLINE)[1])
+        sq_share = float(base.loc[DEADLINE, "within_18w_share"])
         delta = 100 * (share - sq_share)
         share_note = (
             "Same as status quo" if abs(delta) < 0.05 else f"{delta:+.1f} points against status quo"
@@ -746,7 +747,7 @@ def register_callbacks(app: Dash) -> None:
     def find_par(_n, lever, values, ids):
         ctx_ = data.load_context()
         levers = data.levers_from_display(_values_from_inputs(values, ids))
-        lo, hi = SOLVER_RANGES[lever]
+        lo, hi = SEARCH_RANGES[lever]
         return _par_text(lever, solve(ctx_, levers, lever, TARGET_SHARE, DEADLINE, lo, hi))
 
     clientside_callback(

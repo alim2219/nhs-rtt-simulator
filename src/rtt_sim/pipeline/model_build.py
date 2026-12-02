@@ -19,8 +19,13 @@ from rtt_sim.analysis.calibrate import (
     monthly_inputs,
     scaled_distributions,
 )
-from rtt_sim.analysis.scenario import strike_loss_from_estimate
-from rtt_sim.config import CONFIG_DIR, PROCESSED_DIR
+from rtt_sim.analysis.scenario import (
+    apply_settings,
+    make_context,
+    strike_loss_from_estimate,
+)
+from rtt_sim.analysis.solver import SEARCH_RANGES, solve
+from rtt_sim.config import CONFIG_DIR, HORIZON_END, PROCESSED_DIR, TARGET_DATE, TARGET_SHARE
 
 log = logging.getLogger("rtt_sim.pipeline")
 
@@ -80,6 +85,41 @@ def build_model() -> None:
     pd.DataFrame({"band": range(cal.n_bands), "count": initial["incomplete"][0]}).assign(
         month=train_end
     ).to_parquet(PROCESSED_DIR / "initial_state.parquet", index=False)
+
+    # Presets that ask the solver: answer them now so the app responds instantly,
+    # even on a small server.
+    ctx = make_context(
+        cal,
+        calendar,
+        initial["incomplete"][0],
+        pd.Timestamp(HORIZON_END),
+        productivity,
+        strike_loss,
+    )
+    scenarios = yaml.safe_load((CONFIG_DIR / "scenarios.yaml").read_text(encoding="utf-8"))
+    solutions = []
+    for preset in scenarios["scenarios"]:
+        lever = preset.get("solve")
+        if not lever:
+            continue
+        base = apply_settings(ctx.status_quo(), preset.get("levers") or {})
+        lo, hi = SEARCH_RANGES[lever]
+        res = solve(ctx, base, lever, TARGET_SHARE, pd.Timestamp(TARGET_DATE), lo, hi)
+        log.info("Preset %s: %s = %s", preset["key"], lever, res.value)
+        solutions.append(
+            {
+                "key": preset["key"],
+                "lever": lever,
+                "value": res.value,
+                "reachable": res.reachable,
+                "share_at_deadline": res.share_at_deadline,
+                "best_value": res.best_value,
+                "first_hit": res.first_hit,
+                "monotonic": res.monotonic,
+                "train_end": train_end,
+            }
+        )
+    pd.DataFrame(solutions).to_parquet(PROCESSED_DIR / "preset_solutions.parquet", index=False)
 
     tables, scores = [], []
     criteria = AcceptanceCriteria()

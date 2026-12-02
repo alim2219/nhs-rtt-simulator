@@ -24,6 +24,14 @@ SOLVABLE = (
     "prioritisation",
 )
 
+#: Search range for each solvable lever, in model units.
+SEARCH_RANGES = {
+    "capacity_growth": (-0.05, 0.30),
+    "productivity_growth": (-0.02, 0.30),
+    "independent_sector_change": (-0.5, 5.0),
+    "prioritisation": (0.0, 1.0),
+}
+
 
 @dataclass(frozen=True)
 class SolverResult:

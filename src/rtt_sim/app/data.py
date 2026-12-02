@@ -14,18 +14,16 @@ import pandas as pd
 import yaml
 
 from rtt_sim.analysis.calibrate import calibration_from_frame
-from rtt_sim.analysis.scenario import Context, Levers, make_context
+from rtt_sim.analysis.scenario import (
+    PERCENT_LEVERS,
+    Context,
+    Levers,
+    make_context,
+    project,
+)
+from rtt_sim.analysis.solver import SolverResult
 from rtt_sim.analysis.uncertainty import ErrorModel, fit_error_model
 from rtt_sim.config import CONFIG_DIR, HORIZON_END, PROCESSED_DIR
-
-#: Levers expressed in percent in the app and as fractions in the model.
-PERCENT_LEVERS = {
-    "referral_growth",
-    "capacity_growth",
-    "productivity_growth",
-    "independent_sector_change",
-    "prioritisation",
-}
 
 
 @dataclass(frozen=True)
@@ -97,6 +95,39 @@ def load_history() -> pd.DataFrame:
 def load_backtests() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Backtest tables and scores."""
     return _read("backtests"), _read("backtest_scores")
+
+
+@lru_cache(maxsize=1)
+def status_quo_projection() -> pd.DataFrame:
+    """The status quo run, computed once per process (it never changes)."""
+    ctx = load_context()
+    return project(ctx, [ctx.status_quo()]).frame()
+
+
+@lru_cache(maxsize=1)
+def preset_solutions() -> dict[str, SolverResult]:
+    """Solver answers for presets, precomputed by the pipeline for this calibration."""
+    path = PROCESSED_DIR / "preset_solutions.parquet"
+    if not path.exists():
+        return {}
+    df = pd.read_parquet(path)
+    train_end = load_context().calibration.train_end
+    out = {}
+    for row in df.itertuples():
+        if pd.Timestamp(row.train_end) != train_end:
+            continue  # stale: built for an older calibration
+        hit = None if pd.isna(row.first_hit) else pd.Timestamp(row.first_hit)
+        value = None if pd.isna(row.value) else float(row.value)
+        out[row.key] = SolverResult(
+            row.lever,
+            value,
+            bool(row.reachable),
+            float(row.share_at_deadline),
+            float(row.best_value),
+            hit,
+            bool(row.monotonic),
+        )
+    return out
 
 
 @lru_cache(maxsize=1)

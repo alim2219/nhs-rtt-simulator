@@ -37,6 +37,17 @@ from rtt_sim.analysis.timeline import (
 Array = NDArray[np.float64]
 STRIKE_ROUND_DAYS = 5
 
+#: Levers set in percent in the app and config, and as fractions in the model.
+PERCENT_LEVERS = frozenset(
+    {
+        "referral_growth",
+        "capacity_growth",
+        "productivity_growth",
+        "independent_sector_change",
+        "prioritisation",
+    }
+)
+
 
 @dataclass(frozen=True)
 class Levers:
@@ -363,3 +374,24 @@ def make_context(
         productivity_status_quo,
         strike_loss_per_rescheduled,
     )
+
+
+def apply_settings(base: Levers, settings: dict) -> Levers:
+    """Apply settings in display units (percent, days, toggles) on top of ``base``.
+
+    Args:
+        base: Starting levers (usually the status quo).
+        settings: Lever name to value as shown in the app or config.
+
+    Returns:
+        New levers.
+    """
+    changes: dict = {}
+    for key, value in settings.items():
+        if key in PERCENT_LEVERS:
+            changes[key] = float(value) / 100.0
+        elif key == "severe_winter":
+            changes[key] = bool(value)
+        else:
+            changes[key] = float(value)
+    return base.with_(**changes)

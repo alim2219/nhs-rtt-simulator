@@ -1,0 +1,16 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Render installs uv automatically because uv.lock is in the repository root.
+# The processed data is committed, so the build only installs packages; nothing is downloaded
+# from NHS England at deploy time. Each push to main redeploys the app.
+services:
+  - type: web
+    name: nhs-rtt-simulator
+    runtime: python
+    plan: free
+    buildCommand: uv sync --locked --no-dev
+    startCommand: uv run --no-sync gunicorn rtt_sim.app.main:server --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
