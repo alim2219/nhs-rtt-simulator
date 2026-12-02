@@ -1,0 +1,237 @@
+# Industrial action affecting planned hospital care in England, December 2022 to June 2026.
+#
+# Compiled from NHS England pages on 2 December 2026. Every round's dates were read from the
+# source URL given; four were re-checked by hand (July 2023, October 2023, February 2024,
+# November 2025). NHS England publishes one data workbook per round; the workbook URL is in
+# each round's `data` field.
+#
+# Fields
+#   start / end   calendar days on which action began (most rounds run 07:00 to 06:59 the next day)
+#   scope         national (many trusts) or local (one or a few trusts)
+#   rescheduled   elective procedures + outpatient appointments rescheduled, England total,
+#                 from the round's workbook ("Reschedule Acute"; community and mental health
+#                 excluded). Some workbooks include the morning after the action ended.
+#                 Overlapping groups are merged into one row so totals are not double-counted.
+#
+# Excluded: ambulance-only strikes (Dec 2022 - May 2023), which do not hit elective hospital
+# activity directly. Not held: announced rounds with no published data whose status could not
+# be confirmed (RCN 1-3 Mar 2023; GMB/Unison/Unite 6, 8, 20 Mar 2023). The resident doctors'
+# round planned for 15-18 June 2026 was suspended on 13 June 2026 and is not listed.
+
+rounds:
+  - id: 2022-12-15-rcn
+    group: nurses (RCN), 44 trusts
+    scope: national
+    start: 2022-12-15
+    end: 2022-12-15
+    rescheduled: 15779
+    source: https://www.england.nhs.uk/wp-content/uploads/2022/11/RCN-Industrial-Action-Workforce-and-rescheduling-SitRep-data-collections-via-SDCS_December-2022.pdf
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-dec-22.xlsx
+  - id: 2022-12-20-rcn
+    group: nurses (RCN), 44 trusts
+    scope: national
+    start: 2022-12-20
+    end: 2022-12-20
+    rescheduled: 13797
+    source: https://www.england.nhs.uk/wp-content/uploads/2022/11/RCN-Industrial-Action-Workforce-and-rescheduling-SitRep-data-collections-via-SDCS_December-2022.pdf
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/Workforce-and-reschedule-sitrep-20221221.xlsx
+  - id: 2023-01-rcn
+    group: nurses (RCN)
+    scope: national
+    start: 2023-01-18
+    end: 2023-01-19
+    rescheduled: 27826
+    source: https://www.england.nhs.uk/2023/01/nhs-reminds-patients-to-attend-appointments-and-seek-urgent-care-as-needed-during-latest-strike/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/rcn-strike-wednesday-18-and-thursday-19-January-23-data.xlsx
+  - id: 2023-01-unison-liverpool
+    group: Unison at two Liverpool trusts
+    scope: local
+    start: 2023-01-23
+    end: 2023-01-23
+    rescheduled: 996
+    source: https://webarchive.nationalarchives.gov.uk/ukgwa/20250506052654/https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-23-24-jan-23.xlsx
+  - id: 2023-01-csp
+    group: physiotherapists (CSP), 30 trusts
+    scope: national
+    start: 2023-01-26
+    end: 2023-01-26
+    rescheduled: 2260
+    source: https://www.england.nhs.uk/long-read/industrial-action-by-members-of-the-chartered-society-of-physiotherapists-csp/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/Workforce-and-Reschedule-sitrep-20230127-Final-Publication-002.xlsx
+  - id: 2023-02-rcn
+    group: nurses (RCN), 73 trusts (same days as some ambulance and GMB action)
+    scope: national
+    start: 2023-02-06
+    end: 2023-02-07
+    rescheduled: 42897
+    source: https://www.england.nhs.uk/long-read/industrial-action-6-7-february-and-9-10-february-pre-action-assurance-cancer-services-rescheduled-sitrep-data-collections/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/6-7-February-2023-workforce-and-reschedule-sitrep-updated-version-2.xlsx
+  - id: 2023-02-csp
+    group: physiotherapists (CSP), 32 trusts
+    scope: national
+    start: 2023-02-09
+    end: 2023-02-09
+    rescheduled: 1532
+    source: https://www.england.nhs.uk/long-read/industrial-action-6-7-february-and-9-10-february-pre-action-assurance-cancer-services-rescheduled-sitrep-data-collections/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/9-February-2023-workforce-and-reschedule-sitrep-updated-version-2.xlsx
+  - id: 2023-03-unite-christie
+    group: Unite at The Christie NHS FT
+    scope: local
+    start: 2023-03-02
+    end: 2023-03-02
+    rescheduled: 0
+    source: https://webarchive.nationalarchives.gov.uk/ukgwa/20250506052654/https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/Workforce-and-Reschedule-sitrep-20230307.xlsx
+  - id: 2023-03-jd
+    group: junior doctors (BMA, HCSA) and hospital dental trainees (BDA)
+    scope: national
+    start: 2023-03-13
+    end: 2023-03-15
+    rescheduled: 175122
+    source: https://www.england.nhs.uk/long-read/industrial-action-13-16-march-2023-sitrep-data-collections/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/Workforce-and-Reschedule-sitrep-170323.xlsx
+  - id: 2023-04-jd
+    group: junior doctors (BMA, HCSA) and hospital dental trainees (BDA)
+    scope: national
+    start: 2023-04-11
+    end: 2023-04-14
+    rescheduled: 196225
+    source: https://www.england.nhs.uk/publication/junior-doctors-industrial-action-april/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230317.xlsx
+  - id: 2023-04-rcn
+    group: nurses (RCN), 100+ organisations
+    scope: national
+    start: 2023-04-30
+    end: 2023-05-01
+    rescheduled: 7631
+    source: https://www.england.nhs.uk/2023/04/life-critical-care-a-priority-for-the-nhs-as-strike-action-disrupts-services-over-the-bank-holiday/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/UPDATED-Workforce-and-Reschedule-sitrep-2023-05-03.xlsx
+  - id: 2023-06-jd
+    group: junior doctors (BMA, HCSA) and dental trainees (BDA)
+    scope: national
+    start: 2023-06-14
+    end: 2023-06-16
+    rescheduled: 106120
+    source: https://www.england.nhs.uk/publication/letter-re-junior-doctors-industrial-action-14-17-june-2023/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230619.xlsx
+  - id: 2023-07-jd
+    group: junior doctors (BMA, HCSA) and dental trainees (BDA)
+    scope: national
+    start: 2023-07-13
+    end: 2023-07-17
+    rescheduled: 102565
+    source: https://www.england.nhs.uk/long-read/planning-for-junior-doctor-and-consultant-industrial-action/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230719-v2.xlsx.xlsx
+  - id: 2023-07-cons
+    group: consultants (BMA)
+    scope: national
+    start: 2023-07-20
+    end: 2023-07-21
+    rescheduled: 65557
+    source: https://www.england.nhs.uk/2023/07/nhs-england-publishes-data-on-first-consultants-strike-in-a-decade/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230724-v2.xlsx.xlsx
+  - id: 2023-07-sor
+    group: radiographers (Society of Radiographers)
+    scope: national
+    start: 2023-07-25
+    end: 2023-07-26
+    rescheduled: 13169
+    source: https://www.england.nhs.uk/long-read/planning-for-society-of-radiographers-industrial-action/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230728.xlsx
+  - id: 2023-08-jd
+    group: junior doctors (BMA, HCSA) and dental trainees (BDA)
+    scope: national
+    start: 2023-08-11
+    end: 2023-08-14
+    rescheduled: 61200
+    source: https://www.england.nhs.uk/2023/08/nhs-england-publishes-data-on-latest-junior-doctors-strike-august/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230815.xlsx
+  - id: 2023-08-cons
+    group: consultants (BMA and BDA)
+    scope: national
+    start: 2023-08-24
+    end: 2023-08-25
+    rescheduled: 45827
+    source: https://www.england.nhs.uk/long-read/industrial-action-bma-and-hsca-junior-doctors-and-bda-dental-trainees-bma-and-bda-consultants-august-23/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230829.xlsx
+  - id: 2023-09-joint
+    group: consultants (19-20 Sep) and junior doctors (20-22 Sep), merged; joint total
+    scope: national
+    start: 2023-09-19
+    end: 2023-09-22
+    rescheduled: 129913
+    source: https://www.england.nhs.uk/wp-content/uploads/2022/11/PRN00787-Letter-ahead-of-action-September-2023-and-October-2023.pdf
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20230925-v2.xlsx
+  - id: 2023-10-joint
+    group: consultants and junior doctors (2-4 Oct) plus radiographers (3 Oct), merged; joint total
+    scope: national
+    start: 2023-10-02
+    end: 2023-10-04
+    rescheduled: 118026
+    source: https://www.england.nhs.uk/2023/10/nhs-publishes-data-following-junior-doctors-and-consultants-strike-2/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20231006.xlsx
+  - id: 2023-12-jd
+    group: junior doctors (BMA, HCSA) and hospital dental trainees (BDA)
+    scope: national
+    start: 2023-12-20
+    end: 2023-12-22
+    rescheduled: 86329
+    source: https://www.england.nhs.uk/2023/12/nhs-publishes-data-following-junior-doctors-and-hospital-dental-trainees-strike/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-27-dec-2023.xlsx
+  - id: 2024-01-jd
+    group: junior doctors (BMA, HCSA) and hospital dental trainees
+    scope: national
+    start: 2024-01-03
+    end: 2024-01-08
+    rescheduled: 113779
+    source: https://www.england.nhs.uk/2024/01/nhs-publishes-data-following-junior-doctors-strike-2/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/Workforce-and-reschedule-sitrep-20240110.xlsx
+  - id: 2024-02-jd
+    group: junior doctors (BMA, HCSA)
+    scope: national
+    start: 2024-02-24
+    end: 2024-02-28
+    rescheduled: 91048
+    source: https://www.england.nhs.uk/2024/03/nhs-publishes-data-following-junior-doctors-strike-3/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20240301.xlsx
+  - id: 2024-06-jd
+    group: junior doctors (BMA) and trainee dentists (BDA)
+    scope: national
+    start: 2024-06-27
+    end: 2024-07-01
+    rescheduled: 61989
+    source: https://www.england.nhs.uk/2024/07/nhs-publishes-data-following-junior-doctors-strike-4/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20240703.xlsx
+  - id: 2025-07-rd
+    group: resident doctors (BMA)
+    scope: national
+    start: 2025-07-25
+    end: 2025-07-29
+    rescheduled: 54095
+    source: https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-reschedule-sitrep-20250801.xlsx
+  - id: 2025-11-rd
+    group: resident doctors (BMA)
+    scope: national
+    start: 2025-11-14
+    end: 2025-11-18
+    rescheduled: 38961
+    source: https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-rescheduled-sitrep-20251120.xlsx
+  - id: 2025-12-rd
+    group: resident doctors (BMA)
+    scope: national
+    start: 2025-12-17
+    end: 2025-12-21
+    rescheduled: 33980
+    source: https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2026/01/workforce-and-rescheduled-sitrep-20251230-v2.xlsx
+  - id: 2026-04-rd
+    group: resident doctors (BMA)
+    scope: national
+    start: 2026-04-07
+    end: 2026-04-12
+    rescheduled: 48111
+    source: https://www.england.nhs.uk/publication/preparedness-for-potential-industrial-action-in-the-nhs/
+    data: https://www.england.nhs.uk/wp-content/uploads/2022/11/workforce-and-rescheduled-sitrep-may-26.xlsx

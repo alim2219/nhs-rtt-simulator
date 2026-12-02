@@ -1,0 +1,56 @@
+[project]
+name = "nhs-rtt-simulator"
+version = "0.1.0"
+description = "An interactive stock-and-flow simulator of the NHS England referral to treatment waiting list, calibrated to official statistics."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "dash>=3.0",
+    "plotly>=6.0",
+    "numpy>=2.0",
+    "scipy>=1.14",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "pandera>=0.24",
+    "httpx>=0.27",
+    "openpyxl>=3.1",
+    "pyyaml>=6.0",
+    "gunicorn>=23.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "hypothesis>=6.112",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rtt_sim"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "D", "N", "RUF", "PTH", "NPY"]
+ignore = ["D105", "D107", "N803", "N806"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D"]
+"src/rtt_sim/pipeline/schemas.py" = ["N805", "D106"]  # pandera checks take cls
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = ["live: downloads from the real publisher websites (run with -m live)"]
+addopts = "-m 'not live'"
